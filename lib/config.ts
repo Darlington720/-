@@ -1,5 +1,5 @@
 export const SIGNALING_URL =
-  process.env.EXPO_PUBLIC_API_URL?.trim() || "http://10.50.24.10:3030";
+  process.env.EXPO_PUBLIC_API_URL?.trim() || "http://89.233.107.174:3030";
 
 const STUN_URL =
   process.env.EXPO_PUBLIC_STUN_URL?.trim() ||

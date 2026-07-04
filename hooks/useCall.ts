@@ -4,8 +4,9 @@ import {
   MediaStream,
   MediaStreamTrack,
   RTCPeerConnection,
+  RTCRtpSender,
 } from "react-native-webrtc";
-import { Platform } from "react-native";
+import { AppState, AppStateStatus, Platform } from "react-native";
 import * as Device from "expo-device";
 import { getSocket } from "@/lib/signaling";
 import { ICE_SERVERS } from "@/lib/config";
@@ -43,6 +44,18 @@ const LOCAL_AUDIO_GAIN = clampGain(
 const REMOTE_AUDIO_GAIN = clampGain(
   Platform.select({ ios: 2.0, android: 3.0, default: 1 }) ?? 1
 );
+const VIDEO_CONSTRAINTS = {
+  facingMode: "environment",
+  width: { ideal: 640 },
+  height: { ideal: 480 },
+  frameRate: { ideal: 15, max: 24 },
+} as const;
+const AUDIO_CONSTRAINTS = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  channelCount: 1,
+} as const;
 
 const boostTrackVolume = (track?: MediaStreamTrack | null, gain = 1) => {
   if (!track || track.kind !== "audio" || !Number.isFinite(gain)) return;
@@ -60,6 +73,23 @@ const boostStreamAudio = (stream?: MediaStream | null, gain = 1) => {
   stream?.getAudioTracks?.().forEach((track) => boostTrackVolume(track, gain));
 };
 
+const releaseMediaStream = (stream?: MediaStream | null) => {
+  if (!stream) return;
+  stream.getTracks().forEach((track) => {
+    try {
+      track.stop();
+    } catch {}
+  });
+  try {
+    stream.release();
+  } catch (err) {
+    console.warn("Failed to release local media stream", err);
+  }
+};
+
+const wait = (milliseconds: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
 export function useCall(myUserId: string | undefined) {
   const socket = useMemo(() => getSocket(), []);
   const speakerOnRef = useRef(false);
@@ -67,12 +97,17 @@ export function useCall(myUserId: string | undefined) {
     Platform.OS === "android" && Device.isDevice === false;
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const videoSenderRef = useRef<RTCRtpSender | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
-  const processedStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const peerIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const cleaningUpRef = useRef(false);
+  const mediaRequestRef = useRef<Promise<MediaStream> | null>(null);
+  const mediaGenerationRef = useRef(0);
+  const cameraRestartingRef = useRef(false);
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const foregroundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [state, setState] = useState<UseCallState>({
     connected: false,
@@ -181,68 +216,50 @@ export function useCall(myUserId: string | undefined) {
 
   // Acquire media
   const getMedia = useCallback(async () => {
-    try {
-      const stream = await mediaDevices.getUserMedia({
-        video: {
-          facingMode: "environment",
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          frameRate: { ideal: 15, max: 24 },
-        },
-        // Enable common audio processing to improve loudness and clarity
-        // Support varies by platform, but modern RN WebRTC forwards these to libwebrtc
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        } as any,
-      });
-      boostStreamAudio(stream, LOCAL_AUDIO_GAIN);
-      localStreamRef.current = stream;
-      setState((s) => ({ ...s, localStream: stream }));
-      return stream;
-    } catch (e) {
-      // Fallback for emulators without a camera: audio-only
-      const stream = await mediaDevices.getUserMedia({
-        video: false,
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        } as any,
-      });
-      boostStreamAudio(stream, LOCAL_AUDIO_GAIN);
-      localStreamRef.current = stream;
-      setState((s) => ({ ...s, localStream: stream }));
-      return stream;
-    }
-  }, []);
+    if (localStreamRef.current) return localStreamRef.current;
+    if (mediaRequestRef.current) return mediaRequestRef.current;
 
-  const createAmplifiedStream = useCallback(
-    (srcStream: MediaStream, gain = 1.6): MediaStream => {
+    const generation = mediaGenerationRef.current;
+    const request = (async () => {
       try {
-        const AudioCtx =
-          (globalThis as any).AudioContext ||
-          (globalThis as any).webkitAudioContext;
-        if (!AudioCtx) return srcStream;
+        let stream: MediaStream;
+        try {
+          stream = await mediaDevices.getUserMedia({
+            video: VIDEO_CONSTRAINTS,
+            audio: AUDIO_CONSTRAINTS as any,
+          });
+        } catch (error) {
+          if (Device.isDevice !== false) throw error;
+          stream = await mediaDevices.getUserMedia({
+            video: false,
+            audio: AUDIO_CONSTRAINTS as any,
+          });
+        }
 
-        const ctx = new AudioCtx();
-        const source = ctx.createMediaStreamSource(srcStream);
-        const gainNode = ctx.createGain();
-        gainNode.gain.value = gain;
-        source.connect(gainNode);
-        const dest = ctx.createMediaStreamDestination();
-        gainNode.connect(dest);
-        return dest.stream;
-      } catch (err) {
-        console.debug("WebAudio amplification unavailable", err);
-        return srcStream;
+        if (
+          generation !== mediaGenerationRef.current ||
+          cleaningUpRef.current
+        ) {
+          releaseMediaStream(stream);
+          throw new Error("Camera request was cancelled");
+        }
+
+        boostStreamAudio(stream, LOCAL_AUDIO_GAIN);
+        localStreamRef.current = stream;
+        if (mountedRef.current) {
+          setState((s) => ({ ...s, localStream: stream }));
+        }
+        return stream;
+      } finally {
+        if (mediaGenerationRef.current === generation) {
+          mediaRequestRef.current = null;
+        }
       }
-    },
-    []
-  );
+    })();
+
+    mediaRequestRef.current = request;
+    return request;
+  }, []);
 
   // const addLocalTracks = useCallback(
   //   async (pc: RTCPeerConnection) => {
@@ -254,10 +271,8 @@ export function useCall(myUserId: string | undefined) {
 
   const addLocalTracks = useCallback(
     async (pc: RTCPeerConnection) => {
-      const original = localStreamRef.current ?? (await getMedia());
-      const stream = createAmplifiedStream(original, 1.6);
+      const stream = localStreamRef.current ?? (await getMedia());
       boostStreamAudio(stream, LOCAL_AUDIO_GAIN);
-      processedStreamRef.current = stream !== original ? stream : original;
       console.log(
         "Stream tracks added:",
         stream.getTracks().map((t) => ({
@@ -270,6 +285,9 @@ export function useCall(myUserId: string | undefined) {
         console.log("Adding track:", t.kind);
         pc.addTrack(t, stream);
       });
+      videoSenderRef.current =
+        pc.getSenders().find((sender) => sender.track?.kind === "video") ??
+        null;
       console.log(
         "PC senders after add:",
         pc.getSenders().map((s) => s.track?.kind)
@@ -335,10 +353,124 @@ export function useCall(myUserId: string | undefined) {
     [addLocalTracks, ensurePeer, myUserId, socket]
   );
 
+  const restartLocalVideo = useCallback(async () => {
+    const pc = pcRef.current;
+    const stream = localStreamRef.current;
+    if (!pc || !stream || cameraRestartingRef.current) return;
+
+    const oldTrack = stream.getVideoTracks()[0];
+    const videoSender =
+      videoSenderRef.current ??
+      pc.getSenders().find((sender) => sender.track?.kind === "video");
+    if (!videoSender) return;
+    videoSenderRef.current = videoSender;
+
+    const generation = mediaGenerationRef.current;
+    cameraRestartingRef.current = true;
+    let cameraStream: MediaStream | null = null;
+    try {
+      await videoSender.replaceTrack(null);
+      if (oldTrack) {
+        stream.removeTrack(oldTrack);
+        oldTrack.stop();
+        oldTrack.release();
+      }
+
+      // Give the native camera session time to finish before opening it again.
+      await wait(250);
+      try {
+        cameraStream = await mediaDevices.getUserMedia({
+          video: VIDEO_CONSTRAINTS,
+          audio: false,
+        });
+      } catch {
+        await wait(500);
+        cameraStream = await mediaDevices.getUserMedia({
+          video: VIDEO_CONSTRAINTS,
+          audio: false,
+        });
+      }
+
+      const freshTrack = cameraStream.getVideoTracks()[0];
+      if (!freshTrack) throw new Error("Camera returned no video track");
+      if (
+        generation !== mediaGenerationRef.current ||
+        pcRef.current !== pc ||
+        cleaningUpRef.current
+      ) {
+        releaseMediaStream(cameraStream);
+        cameraStream = null;
+        return;
+      }
+
+      await videoSender.replaceTrack(freshTrack);
+      stream.addTrack(freshTrack);
+      cameraStream.removeTrack(freshTrack);
+      cameraStream.release(false);
+      cameraStream = null;
+
+      if (mountedRef.current) {
+        setState((s) => ({ ...s, localStream: stream, error: null }));
+      }
+    } catch (error) {
+      releaseMediaStream(cameraStream);
+      if (mountedRef.current) {
+        setState((s) => ({
+          ...s,
+          error: `Unable to resume camera: ${String(
+            (error as any)?.message || error
+          )}`,
+        }));
+      }
+    } finally {
+      if (generation === mediaGenerationRef.current) {
+        cameraRestartingRef.current = false;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      const previousState = appStateRef.current;
+      appStateRef.current = nextState;
+
+      if (nextState === "background" || nextState === "inactive") {
+        localStreamRef.current?.getVideoTracks().forEach((track) => {
+          track.enabled = false;
+        });
+        return;
+      }
+
+      if (
+        nextState === "active" &&
+        (previousState === "background" || previousState === "inactive") &&
+        pcRef.current &&
+        localStreamRef.current
+      ) {
+        if (foregroundTimerRef.current) {
+          clearTimeout(foregroundTimerRef.current);
+        }
+        foregroundTimerRef.current = setTimeout(() => {
+          foregroundTimerRef.current = null;
+          restartLocalVideo();
+        }, 300);
+      }
+    });
+
+    return () => subscription.remove();
+  }, [restartLocalVideo]);
+
   const cleanupCall = useCallback(
     (notifyRemote: boolean) => {
       if (cleaningUpRef.current) return;
       cleaningUpRef.current = true;
+      mediaGenerationRef.current += 1;
+      mediaRequestRef.current = null;
+      cameraRestartingRef.current = false;
+      if (foregroundTimerRef.current) {
+        clearTimeout(foregroundTimerRef.current);
+        foregroundTimerRef.current = null;
+      }
 
       const peerId = peerIdRef.current;
       peerIdRef.current = null;
@@ -348,6 +480,7 @@ export function useCall(myUserId: string | undefined) {
 
       const pc = pcRef.current;
       pcRef.current = null;
+      videoSenderRef.current = null;
       if (pc) {
         try {
           // @ts-ignore react-native-webrtc event handler properties accept null
@@ -364,36 +497,10 @@ export function useCall(myUserId: string | undefined) {
         }
       }
 
-      // stop() alone does not free the native camera in react-native-webrtc.
-      // Release stream containers and each unique local track explicitly.
-      const streams = [
-        localStreamRef.current,
-        processedStreamRef.current,
-      ].filter((stream): stream is MediaStream => stream != null);
-      const uniqueStreams = [...new Set(streams)];
-      const uniqueTracks = new Map<string, MediaStreamTrack>();
-      uniqueStreams.forEach((stream) => {
-        stream.getTracks().forEach((track) => {
-          uniqueTracks.set(track.id, track);
-          try {
-            track.stop();
-          } catch {}
-        });
-        try {
-          stream.release(false);
-        } catch (err) {
-          console.warn("Failed to release local media stream", err);
-        }
-      });
-      uniqueTracks.forEach((track) => {
-        try {
-          track.release();
-        } catch {}
-      });
-
+      const localStream = localStreamRef.current;
       localStreamRef.current = null;
-      processedStreamRef.current = null;
       remoteStreamRef.current = null;
+      releaseMediaStream(localStream);
 
       if (mountedRef.current) {
         setState((s) => ({
@@ -479,13 +586,13 @@ export function useCall(myUserId: string | undefined) {
     if (!pc) return;
     const onConn = () => {
       const st = pc.connectionState as any;
-      if (st === "disconnected" || st === "failed" || st === "closed") {
+      if (st === "failed" || st === "closed") {
         endCall();
       }
     };
     const onIce = () => {
       const st = pc.iceConnectionState as any;
-      if (st === "disconnected" || st === "failed" || st === "closed") {
+      if (st === "failed" || st === "closed") {
         endCall();
       }
     };

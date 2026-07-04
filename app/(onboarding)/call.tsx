@@ -16,7 +16,9 @@ export default function UserCall() {
   const [language, setLanguage] = useState("en");
   const [requested, setRequested] = useState(false);
   const [statusText, setStatusText] = useState("Finding an available volunteer");
-  const { localStream, remoteStream, startCall, endCall, error } = useCall(meId);
+  const { localStream, remoteStream, startCall, endCall, calling, error } =
+    useCall(meId);
+  const hadCallActivityRef = React.useRef(false);
 
   const localUrl = useMemo(() => localStream?.toURL?.(), [localStream]);
 
@@ -55,6 +57,13 @@ export default function UserCall() {
   useEffect(() => {
     if (remoteStream) setStatusText("Connected to a volunteer");
   }, [remoteStream]);
+
+  useEffect(() => {
+    if (calling || remoteStream) hadCallActivityRef.current = true;
+    if (hadCallActivityRef.current && !calling && !remoteStream) {
+      router.replace("/(onboarding)/review");
+    }
+  }, [calling, remoteStream, router]);
 
   useEffect(() => {
     if (!requested && meId) {

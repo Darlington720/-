@@ -108,6 +108,7 @@ export function useCall(myUserId: string | undefined) {
   const cameraRestartingRef = useRef(false);
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const foregroundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [state, setState] = useState<UseCallState>({
     connected: false,
@@ -460,6 +461,29 @@ export function useCall(myUserId: string | undefined) {
     return () => subscription.remove();
   }, [restartLocalVideo]);
 
+  const notifyRemoteEnd = useCallback(
+    (targetId: string) => {
+      const send = (attempt: number) => {
+        socket
+          .timeout(4000)
+          .emit(
+            "call:end",
+            { targetId },
+            (
+              error: Error | null,
+              result?: { delivered?: number }
+            ) => {
+              if ((error || !result?.delivered) && attempt < 2) {
+                setTimeout(() => send(attempt + 1), 500);
+              }
+            }
+          );
+      };
+      send(0);
+    },
+    [socket]
+  );
+
   const cleanupCall = useCallback(
     (notifyRemote: boolean) => {
       if (cleaningUpRef.current) return;
@@ -471,11 +495,15 @@ export function useCall(myUserId: string | undefined) {
         clearTimeout(foregroundTimerRef.current);
         foregroundTimerRef.current = null;
       }
+      if (disconnectTimerRef.current) {
+        clearTimeout(disconnectTimerRef.current);
+        disconnectTimerRef.current = null;
+      }
 
       const peerId = peerIdRef.current;
       peerIdRef.current = null;
       if (notifyRemote && peerId) {
-        socket.emit("call:end", { targetId: peerId });
+        notifyRemoteEnd(peerId);
       }
 
       const pc = pcRef.current;
@@ -514,7 +542,7 @@ export function useCall(myUserId: string | undefined) {
       }
       cleaningUpRef.current = false;
     },
-    [socket]
+    [notifyRemoteEnd]
   );
 
   // Cleanup and end call
@@ -569,11 +597,17 @@ export function useCall(myUserId: string | undefined) {
 
   // Socket lifecycle
   useEffect(() => {
-    const onConnect = () => setState((s) => ({ ...s, connected: true }));
+    const announcePresence = () => {
+      if (myUserId) socket.emit("presence:online", myUserId);
+    };
+    const onConnect = () => {
+      setState((s) => ({ ...s, connected: true }));
+      announcePresence();
+    };
     const onDisconnect = () => setState((s) => ({ ...s, connected: false }));
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
-    if (myUserId) socket.emit("presence:online", myUserId);
+    if (socket.connected) announcePresence();
     return () => {
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
@@ -584,14 +618,43 @@ export function useCall(myUserId: string | undefined) {
   useEffect(() => {
     const pc = pcRef.current;
     if (!pc) return;
+    const clearDisconnectTimer = () => {
+      if (disconnectTimerRef.current) {
+        clearTimeout(disconnectTimerRef.current);
+        disconnectTimerRef.current = null;
+      }
+    };
+    const scheduleDisconnectFallback = () => {
+      if (
+        appStateRef.current !== "active" ||
+        disconnectTimerRef.current
+      ) {
+        return;
+      }
+      disconnectTimerRef.current = setTimeout(() => {
+        disconnectTimerRef.current = null;
+        if (
+          pcRef.current === pc &&
+          (pc.connectionState === "disconnected" ||
+            pc.iceConnectionState === "disconnected")
+        ) {
+          endCall();
+        }
+      }, 12000);
+    };
     const onConn = () => {
       const st = pc.connectionState as any;
+      setState((s) => ({ ...s, connected: st === "connected" }));
+      if (st === "connected") clearDisconnectTimer();
+      if (st === "disconnected") scheduleDisconnectFallback();
       if (st === "failed" || st === "closed") {
         endCall();
       }
     };
     const onIce = () => {
       const st = pc.iceConnectionState as any;
+      if (st === "connected" || st === "completed") clearDisconnectTimer();
+      if (st === "disconnected") scheduleDisconnectFallback();
       if (st === "failed" || st === "closed") {
         endCall();
       }
@@ -604,6 +667,7 @@ export function useCall(myUserId: string | undefined) {
     // @ts-ignore
     pc.oniceconnectionstatechange = onIce;
     return () => {
+      clearDisconnectTimer();
       // @ts-ignore
       if (pc) {
         // Clear handlers
@@ -695,7 +759,11 @@ export function useCall(myUserId: string | undefined) {
     socket.on("call:offer", onOffer);
     socket.on("call:answer", onAnswer);
     socket.on("call:ice", onIce);
-    const onRemoteEnd = () => {
+    const onRemoteEnd = (
+      _payload: { from?: string },
+      acknowledge?: (result: { received: true }) => void
+    ) => {
+      acknowledge?.({ received: true });
       peerIdRef.current = null;
       cleanupCall(false);
     };

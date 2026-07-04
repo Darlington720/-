@@ -56,6 +56,10 @@ const AUDIO_CONSTRAINTS = {
   autoGainControl: true,
   channelCount: 1,
 } as const;
+let cameraAvailableAfter = 0;
+
+const createCallId = () =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 const boostTrackVolume = (track?: MediaStreamTrack | null, gain = 1) => {
   if (!track || track.kind !== "audio" || !Number.isFinite(gain)) return;
@@ -82,6 +86,7 @@ const releaseMediaStream = (stream?: MediaStream | null) => {
   });
   try {
     stream.release();
+    cameraAvailableAfter = Math.max(cameraAvailableAfter, Date.now() + 750);
   } catch (err) {
     console.warn("Failed to release local media stream", err);
   }
@@ -101,6 +106,7 @@ export function useCall(myUserId: string | undefined) {
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const peerIdRef = useRef<string | null>(null);
+  const callIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const cleaningUpRef = useRef(false);
   const mediaRequestRef = useRef<Promise<MediaStream> | null>(null);
@@ -223,6 +229,9 @@ export function useCall(myUserId: string | undefined) {
     const generation = mediaGenerationRef.current;
     const request = (async () => {
       try {
+        const cameraDelay = cameraAvailableAfter - Date.now();
+        if (cameraDelay > 0) await wait(cameraDelay);
+
         let stream: MediaStream;
         try {
           stream = await mediaDevices.getUserMedia({
@@ -325,13 +334,19 @@ export function useCall(myUserId: string | undefined) {
       try {
         setState((s) => ({ ...s, calling: true, error: null }));
         const pc = ensurePeer();
+        const callId = createCallId();
+        callIdRef.current = callId;
 
         await addLocalTracks(pc);
 
         // Wire ICE emission with targetId context
         (pc as any).onicecandidate = (e: any) => {
           if (e.candidate)
-            socket.emit("call:ice", { targetId, candidate: e.candidate });
+            socket.emit("call:ice", {
+              targetId,
+              callId,
+              candidate: e.candidate,
+            });
         };
 
         peerIdRef.current = targetId;
@@ -342,7 +357,7 @@ export function useCall(myUserId: string | undefined) {
           offerToReceiveVideo: true,
         });
         await pc.setLocalDescription(offer);
-        socket.emit("call:init", { targetId, sdp: offer });
+        socket.emit("call:init", { targetId, callId, sdp: offer });
       } catch (e: any) {
         setState((s) => ({
           ...s,
@@ -462,24 +477,16 @@ export function useCall(myUserId: string | undefined) {
   }, [restartLocalVideo]);
 
   const notifyRemoteEnd = useCallback(
-    (targetId: string) => {
-      const send = (attempt: number) => {
-        socket
-          .timeout(4000)
-          .emit(
-            "call:end",
-            { targetId },
-            (
-              error: Error | null,
-              result?: { delivered?: number }
-            ) => {
-              if ((error || !result?.delivered) && attempt < 2) {
-                setTimeout(() => send(attempt + 1), 500);
-              }
-            }
-          );
-      };
-      send(0);
+    (targetId: string, callId: string | null) => {
+      socket.timeout(4000).emit(
+        "call:end",
+        { targetId, callId },
+        (error: Error | null, result?: { delivered?: number }) => {
+          if (error || !result?.delivered) {
+            console.warn("Remote hangup was not acknowledged", error);
+          }
+        }
+      );
     },
     [socket]
   );
@@ -501,16 +508,26 @@ export function useCall(myUserId: string | undefined) {
       }
 
       const peerId = peerIdRef.current;
+      const callId = callIdRef.current;
       peerIdRef.current = null;
+      callIdRef.current = null;
       if (notifyRemote && peerId) {
-        notifyRemoteEnd(peerId);
+        notifyRemoteEnd(peerId, callId);
       }
 
       const pc = pcRef.current;
       pcRef.current = null;
       videoSenderRef.current = null;
+      const localStream = localStreamRef.current;
+      localStreamRef.current = null;
+      remoteStreamRef.current = null;
       if (pc) {
         try {
+          pc.getSenders().forEach((sender) => {
+            try {
+              pc.removeTrack(sender);
+            } catch {}
+          });
           // @ts-ignore react-native-webrtc event handler properties accept null
           pc.onicecandidate = null;
           // @ts-ignore react-native-webrtc event handler properties accept null
@@ -519,16 +536,19 @@ export function useCall(myUserId: string | undefined) {
           pc.onconnectionstatechange = null;
           // @ts-ignore react-native-webrtc event handler properties accept null
           pc.oniceconnectionstatechange = null;
+        } catch (err) {
+          console.warn("Failed to detach peer connection tracks", err);
+        }
+      }
+
+      releaseMediaStream(localStream);
+      if (pc) {
+        try {
           pc.close();
         } catch (err) {
           console.warn("Failed to close peer connection", err);
         }
       }
-
-      const localStream = localStreamRef.current;
-      localStreamRef.current = null;
-      remoteStreamRef.current = null;
-      releaseMediaStream(localStream);
 
       if (mountedRef.current) {
         setState((s) => ({
@@ -683,13 +703,17 @@ export function useCall(myUserId: string | undefined) {
   useEffect(() => {
     const onOffer = async ({
       from,
+      callId,
       sdp,
     }: {
       from: string;
+      callId?: string;
       sdp: RTCSessionDescriptionInit;
     }) => {
       try {
         setState((s) => ({ ...s, calling: true, error: null }));
+        const activeCallId = callId || createCallId();
+        callIdRef.current = activeCallId;
         const pc = ensurePeer();
         await pc.setRemoteDescription(sdp as any);
 
@@ -717,12 +741,20 @@ export function useCall(myUserId: string | undefined) {
         // wire ICE for the caller
         (pc as any).onicecandidate = (e: any) => {
           if (e.candidate)
-            socket.emit("call:ice", { targetId: from, candidate: e.candidate });
+            socket.emit("call:ice", {
+              targetId: from,
+              callId: activeCallId,
+              candidate: e.candidate,
+            });
         };
 
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        socket.emit("call:answer", { targetId: from, sdp: answer });
+        socket.emit("call:answer", {
+          targetId: from,
+          callId: activeCallId,
+          sdp: answer,
+        });
         peerIdRef.current = from;
       } catch (e) {
         setState((s) => ({ ...s, error: String((e as any)?.message || e) }));
@@ -730,12 +762,21 @@ export function useCall(myUserId: string | undefined) {
     };
 
     const onAnswer = async ({
+      callId,
       sdp,
     }: {
       from: string;
+      callId?: string;
       sdp: RTCSessionDescriptionInit;
     }) => {
       try {
+        if (
+          callId &&
+          callIdRef.current &&
+          callId !== callIdRef.current
+        ) {
+          return;
+        }
         const pc = ensurePeer();
         await pc.setRemoteDescription(sdp as any);
       } catch (e) {
@@ -744,12 +785,21 @@ export function useCall(myUserId: string | undefined) {
     };
 
     const onIce = async ({
+      callId,
       candidate,
     }: {
       from: string;
+      callId?: string;
       candidate?: RTCIceCandidateInit;
     }) => {
       try {
+        if (
+          callId &&
+          callIdRef.current &&
+          callId !== callIdRef.current
+        ) {
+          return;
+        }
         if (candidate) await ensurePeer().addIceCandidate(candidate);
       } catch (e) {
         setState((s) => ({ ...s, error: String((e as any)?.message || e) }));
@@ -760,11 +810,19 @@ export function useCall(myUserId: string | undefined) {
     socket.on("call:answer", onAnswer);
     socket.on("call:ice", onIce);
     const onRemoteEnd = (
-      _payload: { from?: string },
+      payload: { from?: string; callId?: string },
       acknowledge?: (result: { received: true }) => void
     ) => {
       acknowledge?.({ received: true });
+      if (
+        payload.callId &&
+        callIdRef.current &&
+        payload.callId !== callIdRef.current
+      ) {
+        return;
+      }
       peerIdRef.current = null;
+      callIdRef.current = null;
       cleanupCall(false);
     };
     socket.on("call:end", onRemoteEnd);

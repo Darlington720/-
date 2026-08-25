@@ -1,6 +1,2 @@
-import React from "react";
-import SettingsView from "@/components/SettingsView";
-
-export default function HelperSettings() {
-  return <SettingsView homeRoute="/(helper)/home" />;
-}
+import { LegacyRedirect } from "@/components/LegacyRedirect";
+export default function VolunteerSettingsRoute() { return <LegacyRedirect href="/demo/settings" />; }

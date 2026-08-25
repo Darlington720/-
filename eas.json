@@ -5,17 +5,51 @@
   },
   "build": {
     "development": {
+      "ios": {
+        "simulator": true
+      },
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "development-device": {
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://8techpay.com/pwd_api",
+        "EXPO_PUBLIC_GRAPHQL_URL": "https://8techpay.com/pwd_api/graphql",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "921842343355-h8hivbapluce052e6qcf4eetl4fju5sh.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "921842343355-epp7k9t3mkr6d87vhs3jelcpj85jekc3.apps.googleusercontent.com",
+        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://8techpay.com/pwd_api/privacy",
+        "EXPO_PUBLIC_ACCOUNT_DELETION_URL": "https://8techpay.com/pwd_api/account-deletion"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://8techpay.com/pwd_api",
+        "EXPO_PUBLIC_GRAPHQL_URL": "https://8techpay.com/pwd_api/graphql",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "921842343355-h8hivbapluce052e6qcf4eetl4fju5sh.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "921842343355-epp7k9t3mkr6d87vhs3jelcpj85jekc3.apps.googleusercontent.com",
+        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://8techpay.com/pwd_api/privacy",
+        "EXPO_PUBLIC_ACCOUNT_DELETION_URL": "https://8techpay.com/pwd_api/account-deletion"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    }
   }
 }

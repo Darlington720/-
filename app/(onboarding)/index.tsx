@@ -1,198 +1,355 @@
 import React from "react";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { AccessibilityHidden, IconName } from "@/components/design-system";
+import { useExperience, UserRole } from "@/context/ExperienceContext";
+import { elevation, radii, spacing, type } from "@/lib/theme";
 
-import Screen from "@/components/Screen";
-import { colors, radii, spacing } from "@/lib/theme";
+const welcomeBackground = require("../../assets/images/brand/welcome-visual-support.jpg");
 
-type RoleCardProps = {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  title: string;
-  description: string;
-  emphasized?: boolean;
+export default function WelcomeScreen() {
+  const router = useRouter();
+  const { textScale, setRole } = useExperience();
+
+  const chooseRole = (role: UserRole) => {
+    setRole(role);
+    router.push("/register");
+  };
+
+  return (
+    <SafeAreaView
+      testID="welcome-screen"
+      edges={["top", "bottom", "left", "right"]}
+      style={styles.screen}
+    >
+      <Image
+        accessible={false}
+        source={welcomeBackground}
+        contentFit="cover"
+        contentPosition={{ left: "62%", top: "50%" }}
+        blurRadius={0}
+        transition={180}
+        style={StyleSheet.absoluteFill}
+      />
+      <View pointerEvents="none" style={styles.imageVeil} />
+
+      <ScrollView
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        style={styles.scroller}
+        contentContainerStyle={styles.layout}
+      >
+        <View
+          style={styles.wordmark}
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel="TrustedEyes"
+        >
+          <AccessibilityHidden style={styles.wordmarkVisualContent}>
+            <View style={styles.wordmarkIcon}>
+              <MaterialCommunityIcons
+                name="eye-outline"
+                size={27}
+                color="#FFFFFF"
+              />
+            </View>
+            <Text
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.4}
+              minimumFontScale={0.82}
+              numberOfLines={1}
+              style={[
+                styles.wordmarkText,
+                { fontSize: 27 * textScale, lineHeight: 34 * textScale },
+              ]}
+            >
+              TrustedEyes
+            </Text>
+          </AccessibilityHidden>
+        </View>
+
+        {/* <View style={styles.brandHero} accessible={false}>
+          <Image
+            source={ugandaOutline}
+            contentFit="contain"
+            style={styles.map}
+          />
+          <View style={[styles.focusRing, styles.focusRingOuter]} />
+          <View style={[styles.focusRing, styles.focusRingMiddle]} />
+          <View style={[styles.focusRing, styles.focusRingInner]} />
+          <View style={styles.eye}>
+            <MaterialCommunityIcons
+              name="eye-outline"
+              size={20}
+              color="#FFFFFF"
+            />
+          </View>
+        </View> */}
+
+        <View style={styles.heroRegion}>
+          <View style={styles.heroCopy}>
+            <Text
+              accessible
+              importantForAccessibility="yes"
+              accessibilityRole="header"
+              style={[
+                styles.title,
+                {
+                  fontSize: type.display.fontSize * textScale,
+                  lineHeight: type.display.lineHeight * textScale,
+                },
+              ]}
+            >
+              See with confidence.
+            </Text>
+            <Text
+              accessible
+              importantForAccessibility="yes"
+              style={[
+                styles.subtitle,
+                { fontSize: 17 * textScale, lineHeight: 25 * textScale },
+              ]}
+            >
+              Get visual help or lend your sight.
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.actionPanel}>
+          <View style={styles.actions}>
+            <WelcomeAction
+              testID="need-support"
+              label="I need visual support"
+              icon="eye-outline"
+              onPress={() => chooseRole("blind")}
+            />
+            <WelcomeAction
+              testID="volunteer"
+              label="I want to volunteer"
+              icon="hand-heart-outline"
+              onPress={() => chooseRole("volunteer")}
+            />
+            <WelcomeAction
+              testID="sign-in"
+              label="Sign in"
+              icon="login"
+              onPress={() => router.push("/login")}
+            />
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function WelcomeAction({
+  label,
+  icon,
+  onPress,
+  testID,
+}: {
+  label: string;
+  icon: IconName;
   onPress: () => void;
-};
+  testID: string;
+}) {
+  const { colors, textScale } = useExperience();
 
-function RoleCard({ icon, title, description, emphasized, onPress }: RoleCardProps) {
   return (
     <Pressable
+      accessible
+      testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityHint={description}
+      accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.roleCard,
-        emphasized && styles.roleCardPrimary,
-        pressed && styles.pressed,
+        styles.action,
+        {
+          backgroundColor: colors.primary,
+          borderColor: colors.primaryDark,
+          opacity: pressed ? 0.88 : 1,
+          transform: [{ scale: pressed ? 0.985 : 1 }],
+        },
       ]}
     >
-      <View style={[styles.roleIcon, emphasized && styles.roleIconPrimary]}>
-        <MaterialCommunityIcons
-          name={icon}
-          size={30}
-          color={emphasized ? colors.bg : colors.primary}
-        />
-      </View>
-      <View style={styles.roleCopy}>
-        <Text style={[styles.roleTitle, emphasized && styles.roleTitlePrimary]}>{title}</Text>
-        <Text style={[styles.roleDescription, emphasized && styles.roleDescriptionPrimary]}>
-          {description}
+      <AccessibilityHidden style={styles.actionVisualContent}>
+        <View style={styles.actionIcon}>
+          <MaterialCommunityIcons
+            name={icon}
+            size={28}
+            color={colors.onPrimary}
+          />
+        </View>
+        <Text
+          numberOfLines={2}
+          style={[
+            styles.actionLabel,
+            {
+              color: colors.onPrimary,
+              fontSize: 17 * textScale,
+              lineHeight: 23 * textScale,
+            },
+          ]}
+        >
+          {label}
         </Text>
-      </View>
-      <MaterialCommunityIcons
-        name="arrow-right"
-        size={24}
-        color={emphasized ? colors.bg : colors.primary}
-      />
+      </AccessibilityHidden>
     </Pressable>
   );
 }
 
-export default function Join() {
-  const router = useRouter();
-
-  return (
-    <Screen safeAreaStyle={styles.safeArea} style={styles.screen}>
-      <StatusBar style="dark" backgroundColor={colors.canvas} />
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.brandRow}>
-          <View style={styles.logoMark}>
-            <MaterialCommunityIcons name="eye" size={26} color={colors.bg} />
-          </View>
-          <Text style={styles.brand}>Trusted Eyes</Text>
-        </View>
-
-        <View style={styles.hero}>
-          <View style={styles.connectionVisual} accessible={false}>
-            <View style={styles.personCircle}>
-              <MaterialCommunityIcons name="account" size={42} color={colors.primaryDark} />
-            </View>
-            <View style={styles.connectionLine}>
-              <View style={styles.connectionDot} />
-            </View>
-            <View style={[styles.personCircle, styles.personCircleDark]}>
-              <MaterialCommunityIcons name="hand-wave" size={38} color={colors.bg} />
-            </View>
-          </View>
-          <Text accessibilityRole="header" style={styles.title}>
-            Visual help from a real person, when you need it.
-          </Text>
-          <Text style={styles.subtitle}>
-            Start a private video call with a trusted volunteer, or lend your sight to someone nearby.
-          </Text>
-        </View>
-
-        <View style={styles.roleSection}>
-          <Text style={styles.sectionLabel}>How would you like to use Trusted Eyes?</Text>
-          <RoleCard
-            icon="video-outline"
-            title="I need visual assistance"
-            description="Connect with a volunteer for live guidance."
-            emphasized
-            onPress={() => router.push("/(onboarding)/register?role=USER")}
-          />
-          <RoleCard
-            icon="heart-outline"
-            title="I want to volunteer"
-            description="Answer calls and describe what you see."
-            onPress={() => router.push("/(onboarding)/register?role=HELPER")}
-          />
-        </View>
-
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.push("/(onboarding)/login")}
-          style={({ pressed }) => [styles.signIn, pressed && styles.pressed]}
-        >
-          <Text style={styles.signInText}>Already have an account? </Text>
-          <Text style={styles.signInLink}>Log in</Text>
-        </Pressable>
-
-        <View style={styles.trustRow}>
-          <MaterialCommunityIcons name="shield-check-outline" size={20} color={colors.success} />
-          <Text style={styles.trustText}>Private calls · Trusted community · No cost</Text>
-        </View>
-      </ScrollView>
-    </Screen>
-  );
-}
-
 const styles = StyleSheet.create({
-  safeArea: { backgroundColor: colors.canvas },
-  screen: { backgroundColor: colors.canvas },
-  content: { paddingTop: spacing(2), paddingBottom: spacing(4), gap: spacing(3) },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: spacing(1.25) },
-  logoMark: {
-    width: 44,
-    height: 44,
-    borderRadius: 15,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
+  screen: { flex: 1, backgroundColor: "#071B12" },
+  scroller: { flex: 1 },
+  imageVeil: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(3, 22, 14, .54)",
   },
-  brand: { color: colors.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.2 },
-  hero: { gap: spacing(1.5) },
-  connectionVisual: { flexDirection: "row", alignItems: "center", marginVertical: spacing(1) },
-  personCircle: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: "#C5D4FA",
-    alignItems: "center",
-    justifyContent: "center",
+  layout: {
+    flexGrow: 1,
+    paddingHorizontal: spacing(2),
+    paddingTop: spacing(1),
+    paddingBottom: spacing(1),
   },
-  personCircleDark: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
-  connectionLine: { flex: 1, height: 3, backgroundColor: "#B9C9ED", justifyContent: "center" },
-  connectionDot: {
-    alignSelf: "center",
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: colors.primary,
-    borderWidth: 3,
-    borderColor: colors.canvas,
-  },
-  title: { color: colors.text, fontSize: 34, lineHeight: 40, fontWeight: "800", letterSpacing: -0.8 },
-  subtitle: { color: colors.sub, fontSize: 17, lineHeight: 25 },
-  roleSection: { gap: spacing(1.25) },
-  sectionLabel: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "700" },
-  roleCard: {
-    minHeight: 88,
+  wordmark: {
+    minHeight: 52,
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing(1.5),
-    padding: spacing(1.5),
-    borderRadius: radii.lg,
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.line,
+    justifyContent: "center",
+    gap: spacing(1.25),
+    flexShrink: 0,
   },
-  roleCardPrimary: { backgroundColor: colors.primary, borderColor: colors.primary },
-  roleIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 17,
-    backgroundColor: colors.primarySoft,
+  wordmarkIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,.55)",
+    backgroundColor: "rgba(4,30,20,.48)",
     alignItems: "center",
     justifyContent: "center",
   },
-  roleIconPrimary: { backgroundColor: "rgba(255,255,255,0.16)" },
-  roleCopy: { flex: 1, gap: 3 },
-  roleTitle: { color: colors.text, fontSize: 17, lineHeight: 22, fontWeight: "800" },
-  roleTitlePrimary: { color: colors.bg },
-  roleDescription: { color: colors.sub, fontSize: 14, lineHeight: 19 },
-  roleDescriptionPrimary: { color: "#E5ECFF" },
-  signIn: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center" },
-  signInText: { color: colors.sub, fontSize: 16 },
-  signInLink: { color: colors.primary, fontSize: 16, fontWeight: "800" },
-  trustRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: spacing(0.75) },
-  trustText: { color: colors.muted, fontSize: 13, fontWeight: "600" },
-  pressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
+  wordmarkVisualContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing(1.25),
+  },
+  wordmarkText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    textShadowColor: "rgba(0,0,0,.38)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 5,
+  },
+  brandHero: {
+    marginTop: -100,
+    width: 220,
+    height: 220,
+    alignSelf: "center",
+    marginLeft: spacing(0.5),
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  map: { ...StyleSheet.absoluteFillObject, opacity: 0.9 },
+  focusRing: {
+    position: "absolute",
+    borderWidth: 1.4,
+    borderColor: "rgba(255,255,255,.88)",
+    borderRadius: radii.full,
+  },
+  focusRingOuter: { width: 110, height: 110, opacity: 0.52 },
+  focusRingMiddle: { width: 70, height: 70, opacity: 0.68 },
+  focusRingInner: { width: 58, height: 58, opacity: 0.86 },
+  eye: {
+    width: 45,
+    height: 45,
+    borderRadius: 29,
+    backgroundColor: "rgba(4,36,24,.82)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    ...elevation.card,
+  },
+  heroRegion: {
+    flexGrow: 1,
+    minHeight: 132,
+    justifyContent: "flex-end",
+    paddingTop: spacing(2),
+    paddingBottom: spacing(1.5),
+  },
+  heroCopy: {
+    gap: spacing(0.75),
+    paddingHorizontal: spacing(1.5),
+    paddingVertical: spacing(1.5),
+    borderRadius: radii.xl,
+    backgroundColor: "rgba(3,22,14,.42)",
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
+  },
+  title: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    letterSpacing: -0.35,
+    textAlign: "center",
+    textShadowColor: "rgba(0,0,0,.45)",
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 7,
+  },
+  subtitle: {
+    color: "rgba(255,255,255,.92)",
+    fontWeight: "500",
+    textAlign: "center",
+    textShadowColor: "rgba(0,0,0,.5)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 5,
+  },
+  actionPanel: {
+    flexShrink: 0,
+    borderRadius: radii.xl,
+    backgroundColor: "rgba(3,22,14,.50)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,.18)",
+    padding: spacing(1.25),
+  },
+  actions: { gap: spacing(1) },
+  action: {
+    width: "100%",
+    minHeight: 64,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    paddingHorizontal: spacing(2.25),
+    paddingVertical: spacing(1),
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    ...elevation.card,
+  },
+  actionIcon: {
+    position: "absolute",
+    left: spacing(2.25),
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionVisualContent: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionLabel: {
+    width: "100%",
+    flexShrink: 1,
+    paddingHorizontal: spacing(5.5),
+    fontWeight: "800",
+    textAlign: "center",
+  },
 });

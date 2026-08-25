@@ -39,6 +39,7 @@ export default function TEButton({
   const fg = variant === "secondary" ? colors.text : "#fff";
   return (
     <Pressable
+      accessible
       accessibilityRole="button"
       accessibilityLabel={
         accessibilityLabel || (description ? `${title}. ${description}` : title)
@@ -55,7 +56,7 @@ export default function TEButton({
         style,
       ]}
     >
-      <View style={styles.rowCenter}>
+      <View accessible={false} accessibilityElementsHidden collapsable={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.rowCenter}>
         {loading ? (
           <ActivityIndicator
             color={variant === "secondary" ? colors.text : "#fff"}

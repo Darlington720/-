@@ -1,5 +1,26 @@
-export const SIGNALING_URL =
-  process.env.EXPO_PUBLIC_API_URL?.trim() || "http://89.233.107.174:3030";
+export const SIGNALING_URL = (
+  process.env.EXPO_PUBLIC_API_URL?.trim() || "http://192.168.100.150:3030"
+).replace(/\/+$/, "");
+
+export const PRIVACY_POLICY_URL =
+  process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL?.trim() ||
+  "https://8techpay.com/pwd_api/privacy";
+
+export const ACCOUNT_DELETION_URL =
+  process.env.EXPO_PUBLIC_ACCOUNT_DELETION_URL?.trim() ||
+  "https://8techpay.com/pwd_api/account-deletion";
+
+const DEVELOPMENT_GRAPHQL_URL = "http://192.168.100.150:3030/graphql";
+
+export const GRAPHQL_URL = (
+  process.env.EXPO_PUBLIC_GRAPHQL_URL?.trim() ||
+  (__DEV__ ? DEVELOPMENT_GRAPHQL_URL : `${SIGNALING_URL}/graphql`)
+).replace(/\/+$/, "");
+
+const signalingParts = SIGNALING_URL.match(/^(https?:\/\/[^/]+)(\/.*)?$/);
+export const SIGNALING_SOCKET_URL = signalingParts?.[1] || SIGNALING_URL;
+const signalingBasePath = (signalingParts?.[2] || "").replace(/\/+$/, "");
+export const SIGNALING_SOCKET_PATH = `${signalingBasePath}/socket.io`;
 
 const STUN_URL =
   process.env.EXPO_PUBLIC_STUN_URL?.trim() ||
@@ -12,10 +33,9 @@ const TURN_URLS = TURN_URLS_RAW.split(",")
   .map((url) => url.trim())
   .filter(Boolean);
 const TURN_USERNAME =
-  process.env.EXPO_PUBLIC_TURN_USERNAME?.trim() || "trusted_eyes";
+  process.env.EXPO_PUBLIC_TURN_USERNAME?.trim() || "";
 const TURN_CREDENTIAL =
-  process.env.EXPO_PUBLIC_TURN_CREDENTIAL?.trim() ||
-  "13a8afeb14f0ee1f7cffdefc8330929df02109f6f00df04d398b86a77a15d2d2";
+  process.env.EXPO_PUBLIC_TURN_CREDENTIAL?.trim() || "";
 
 export const ICE_SERVERS: RTCIceServer[] = [
   { urls: STUN_URL },

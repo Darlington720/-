@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "511932957896",
+    "project_id": "trusted-eyes",
+    "storage_bucket": "trusted-eyes.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:511932957896:android:6367be8a274544c5d951fd",
+        "android_client_info": {
+          "package_name": "com.akampereza.trustedeyes"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDc0oZWIyTSpSlLQQB5Gp0soPcaGOKnq2I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

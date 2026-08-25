@@ -4,16 +4,17 @@ import { useRouter } from "expo-router";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import Screen from "@/components/Screen";
-import { setAuthToken } from "@/lib/api";
+import { setAuthToken, setStoredAuthProfile } from "@/lib/api";
 import { colors, radii, spacing } from "@/lib/theme";
+import { clearGoogleSignIn } from "@/services/google-auth";
 
 type Props = { homeRoute: "/(tabs)/index" | "/(helper)/home" };
 
 export default function SettingsView({ homeRoute }: Props) {
   const router = useRouter();
-  const logOut = () => {
-    setAuthToken(null);
-    router.replace("/(onboarding)");
+  const logOut = async () => {
+    await Promise.all([setAuthToken(null), setStoredAuthProfile(null), clearGoogleSignIn()]);
+    router.replace("/");
   };
 
   return (
@@ -70,7 +71,7 @@ export default function SettingsView({ homeRoute }: Props) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Log out"
-          onPress={logOut}
+          onPress={() => void logOut()}
           style={({ pressed }) => [styles.logout, pressed && styles.pressed]}
         >
           <MaterialCommunityIcons name="logout" size={22} color={colors.danger} />

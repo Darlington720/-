@@ -17,6 +17,9 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+*firebase-adminsdk*.json
+firebase-service-account*.json
+service-account-key*.json
 
 # Metro
 .metro-health-check*

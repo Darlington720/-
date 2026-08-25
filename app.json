@@ -1,27 +1,32 @@
 {
   "expo": {
-    "name": "trusted-eyes",
+    "name": "Trusted Eyes",
     "slug": "trusted-eyes",
+    "description": "Accessible visual assistance through live volunteer support and voice guidance.",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/production/app-icon.png",
+    "primaryColor": "#06366E",
     "scheme": "trustedeyes",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
+      "icon": "./assets/images/production/app-icon.png",
       "supportsTablet": true,
       "bitcode": false,
       "bundleIdentifier": "com.akampereza.trustedeyes",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIViewControllerBasedStatusBarAppearance": true
       }
     },
     "android": {
+      "icon": "./assets/images/production/app-icon.png",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#06366E",
+        "foregroundImage": "./assets/images/production/android-adaptive-foreground.png",
+        "monochromeImage": "./assets/images/production/android-adaptive-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -30,8 +35,8 @@
         "android.permission.CAMERA",
         "android.permission.INTERNET",
         "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECORD_AUDIO",
-        "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.WAKE_LOCK",
         "android.permission.BLUETOOTH"
       ],
@@ -39,33 +44,58 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/production/favicon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/images/production/splash-icon.png",
+          "imageWidth": 240,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#06366E",
           "dark": {
-            "backgroundColor": "#000000"
+            "image": "./assets/images/production/splash-icon.png",
+            "backgroundColor": "#06366E"
           }
         }
       ],
       [
-        "@config-plugins/react-native-webrtc",
+        "expo-camera",
         {
-          "cameraPermission": "Allow $(PRODUCT_NAME) to access your camera. Camera is used to stream video to your trusted assistant.",
-          "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone. Microphone is used for two-way audio during assistance."
+          "cameraPermission": "Allow TrustedEyes to use your rear camera during visual-assistance calls.",
+          "microphonePermission": "Allow TrustedEyes to use your microphone so you can speak with a volunteer.",
+          "recordAudioAndroid": true
         }
       ],
       [
         "expo-audio",
         {
           "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone."
+        }
+      ],
+      "expo-secure-store",
+      "react-native-notify-kit",
+      "./plugins/with-trusted-eyes-calls",
+      [
+        "expo-notifications",
+        {
+          "color": "#124B3A",
+          "icon": "./assets/images/production/notification-icon.png",
+          "defaultChannel": "assistance-calls-v3",
+          "sounds": [
+            "./assets/sounds/trusted_eyes_call.wav"
+          ]
+        }
+      ],
+      "expo-asset",
+      "expo-font",
+      "expo-web-browser",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.921842343355-epp7k9t3mkr6d87vhs3jelcpj85jekc3"
         }
       ]
     ],

@@ -4,7 +4,6 @@ import {
   ThemeProvider,
 } from "@react-navigation/native";
 import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
 
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -14,39 +13,13 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-      <Stack>
+      <Stack screenOptions={{ statusBarStyle: colorScheme === "dark" ? "light" : "dark" }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="register"
-          options={{
-            headerShown: false,
-            statusBarStyle: "dark",
-          }}
-        />
-        <Stack.Screen
-          name="login"
-          options={{
-            headerShown: false,
-            statusBarStyle: "dark",
-          }}
-        />
-        <Stack.Screen
-          name="language"
-          options={{
-            headerShown: false,
-            statusBarStyle: "dark",
-          }}
-        />
-        <Stack.Screen
-          name="call"
-          options={{
-            headerShown: false,
-            statusBarStyle: "dark",
-          }}
-        />
-        <Stack.Screen name="review" options={{ headerShown: false, statusBarStyle: "dark" }} />
+        <Stack.Screen name="register" options={{ headerShown: false }} />
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="language" options={{ headerShown: false }} />
+        <Stack.Screen name="review" options={{ headerShown: false }} />
       </Stack>
-      <StatusBar style="auto" />
     </ThemeProvider>
   );
 }
